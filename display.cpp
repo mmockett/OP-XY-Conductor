@@ -1,4 +1,4 @@
-#include <opxy/track_control.hpp>
+#include <opxy/track_control/TrackControl.hpp>
 #include "display.h"
 #include "words.h"
 
@@ -75,7 +75,7 @@ static const char* const kVoiceNames[kDrumRows] = {"kick", "snare", "clap", "rim
 
 inline void park_text(Frame& frame, u32 slot) { text(frame, slot, px(hidden_x), px(hidden_y), unit, ""); }
 inline void show(Frame& frame, u32 node, i32 x, i32 y, u32 shade, i32 scale = unit) {
-    place(frame, node, x, y, scale, shade, fill_and_stroke);
+    place(frame, node, x, y, scale, shade, Paint::fill_and_stroke);
 }
 // Q10 pixels.
 inline i32 text_width(const char* s, i32 size) {
@@ -112,12 +112,16 @@ inline u32 isqrt(u32 v) {
     return r;
 }
 
+inline i32 global_value(const opxy::SynthScreenInput& input, params::Id id) {
+    return global_value(static_cast<u32>(id), input.normalized(id).toQ31());
+}
+
 inline void global_text(char* out, u32 slot, i32 v) {
     const char* name = nullptr;
     switch (slot) {
     case kKey: name = kNoteNames[v]; break;
-    case kScale: name = kScaleNames[v]; break;
-    case kProgression: name = kProgressionNames[v]; break;
+    case kScale:
+    case kProgression: name = params::kTable[slot].choices[v]; break;
     case kHarmony: name = kHarmonyNames[v]; break;
     default: number(out, v, false); return;
     }
@@ -126,15 +130,15 @@ inline void global_text(char* out, u32 slot, i32 v) {
 
 // The header row being edited: the second once an encoder press has moved
 // any position to its alternate, as page_header works it out.
-inline u32 header_row(const Input& input) {
+inline u32 header_row(const opxy::SynthScreenInput& input) {
     for (u32 col = 0; col < 4; ++col)
-        if (input.shown[col] == page_header_slots[1][col]) return 1;
+        if (input.shown(col) == page_header_slots[1][col]) return 1;
     return 0;
 }
 
 // The header's titles and values by slot: the page's controls, or on Shift
 // the actions encoders 1..4 take, on the row being edited.
-inline void header_captions(const Input& input, const u32* w, const char* (&titles)[8],
+inline void header_captions(const opxy::SynthScreenInput& input, const u32* w, const char* (&titles)[8],
                             char (&values)[8][header_capacity]) {
     const u32 page = field(w[kState], 0, 2), lane = field(w[kState], 2, 3);
     const bool shift = field(w[kState], 5, 1) != 0, all = page == kConduct;
@@ -151,8 +155,8 @@ inline void header_captions(const Input& input, const u32* w, const char* (&titl
             else if (action == 2) number(value, static_cast<i32>(field(w[kSeed], all ? 16 : 23, 7)), false);
             else number(value, static_cast<i32>(field(w[kState], all ? 15 : 17, 2)), false);
         } else if (page == kConduct) {
-            titles[slot] = kGlobalTitles[slot];
-            global_text(value, slot, global_value(slot, input.slots[slot]));
+            titles[slot] = params::kTable[slot].label;
+            global_text(value, slot, global_value(input, static_cast<params::Id>(slot)));
         } else {
             const Spec& s = spec(page, slot, role);
             titles[slot] = s.title;
@@ -270,9 +274,9 @@ struct Cells {
 // M1: the phrase. The chords over its four bars, the groove every lane leans
 // on, then each lane's beats: a beat's mark grows with its notes and shrinks
 // to a dash where a note only holds.
-inline void draw_conduct(const Input& input, const View& v, Frame& frame) {
+inline void draw_conduct(const opxy::SynthScreenInput& input, const View& v, Frame& frame) {
     const u32* w = v.w;
-    const i32 key = global_value(kKey, input.slots[kKey]), scale = global_value(kScale, input.slots[kScale]);
+    const i32 key = global_value(input, params::Id::Key), scale = global_value(input, params::Id::Scale);
     const u32 chords = w[kChords], position = field(chords, 12, 2);
     const bool seventh = field(chords, 14, 1) != 0;
     const u32 at = v.bar * kSteps + v.step, now_beat = at / 4;
@@ -282,7 +286,7 @@ inline void draw_conduct(const Input& input, const View& v, Frame& frame) {
 
     // The chords: as many over the phrase as `hrate` makes, the sounding one
     // underlined white and named, with the next few.
-    const u32 rate = kHarmonySteps[global_value(kHarmony, input.slots[kHarmony])];
+    const u32 rate = kHarmonySteps[global_value(input, params::Id::Hrate)];
     const u32 count = 64 / rate, cur = at / rate;
     for (u32 b = 0; b < 4; ++b) show(frame, kUnderlines + b, kLeft + kBarWidth * static_cast<i32>(b) + px(2), px(59), kRule);
     const u32 mark = count == 1 ? 0 : count == 2 ? 1 : count == 4 ? 2 : 3;
@@ -330,7 +334,7 @@ inline void draw_conduct(const Input& input, const View& v, Frame& frame) {
         line[n] = 0;
     }
     right_text(frame, kBrightText, px(472), px(55), line, 10);
-    const i32 evolve = global_value(kEvolve, input.slots[kEvolve]);
+    const i32 evolve = global_value(input, params::Id::Evolve);
     for (u32 i = 0; i < 5; ++i) {
         const bool on = v.frozen || static_cast<i32>(i) < (evolve + 10) / 20;
         show(frame, kMeter + i, px(418) + px(11) * static_cast<i32>(i), px(585) / 10,
@@ -339,7 +343,7 @@ inline void draw_conduct(const Input& input, const View& v, Frame& frame) {
 
     // The groove: kicks solid, backbeats hollow, off-beats moved by swing.
     text(frame, kDimText, px(10), px(72), unit, "groove");
-    const i32 swing = global_value(kSwing, input.slots[kSwing]);
+    const i32 swing = global_value(input, params::Id::Swing);
     for (u32 b = 0; b < 16; ++b) {
         const u32 beat = field(w[kGroove], 2 * b, 2);
         const bool past = v.playing && b < now_beat, now = v.playing && b == now_beat;
@@ -406,7 +410,7 @@ inline void draw_lanes(const View& v, Frame& frame) {
 // voices, kick at the top, or a synth lane's notes, a semitone a row (the
 // naturals named), over lines at the sounding chord's notes. The lane, the
 // chord and the bar sit above; one wire takes it all to the lane's track.
-inline void draw_roll(const Input& input, const View& v, Frame& frame) {
+inline void draw_roll(const opxy::SynthScreenInput& input, const View& v, Frame& frame) {
     const u32* w = v.w;
     const u32 lane = v.selected;
     char line[text_capacity];
@@ -422,7 +426,7 @@ inline void draw_roll(const Input& input, const View& v, Frame& frame) {
         text(frame, kMidText, kLeft + px(4), px(55), unit * 9 / 11, "off: give it a role on M2");
         return;
     }
-    const i32 key = global_value(kKey, input.slots[kKey]), scale = global_value(kScale, input.slots[kScale]);
+    const i32 key = global_value(input, params::Id::Key), scale = global_value(input, params::Id::Scale);
     const u32 chords = w[kRollChords];
     const i32 degree = static_cast<i32>(field(chords, 3 * field(chords, 12, 2), 3));
     const bool seventh = field(chords, 14, 1) != 0;
@@ -504,7 +508,7 @@ inline void display_reset(DisplayState& state) {
     for (u32 l = 0; l < kLanes; ++l) state.glow[l] = 0;
 }
 
-inline void display(DisplayState& state, const opxy::draw::Input& input, Frame& frame) {
+inline void display(DisplayState& state, const opxy::SynthScreenInput& input, Frame& frame) {
     u32 w[kWords];
     for (u32 i = 0; i < kWords; ++i) w[i] = static_cast<u32>(opxy::control::from_control(i));
     View v;
@@ -522,10 +526,10 @@ inline void display(DisplayState& state, const opxy::draw::Input& input, Frame& 
     page_header(state.header, input, frame, titles, values, kBar);
 
     // A lane that just played lights its track at once, which then fades over 0.2 s.
-    const i32 fade = clamp(input.elapsed, 0, 1024) * 5;
+    const i32 fade = clamp(input.elapsed(), 0, 1024) * 5;
     for (u32 l = 0; l < kLanes; ++l) {
         const i32 glow = field(w[kActivity], l, 1) ? 1024 : static_cast<i32>(state.glow[l]) - fade;
-        state.glow[l] = static_cast<u16>(input.reduced_motion && !field(w[kActivity], l, 1) ? 0 : clamp(glow, 0, 1024));
+        state.glow[l] = static_cast<u16>(input.reducedMotion() && !field(w[kActivity], l, 1) ? 0 : clamp(glow, 0, 1024));
     }
 
     for (u32 i = kPageMark; i < kNodes; ++i) hide(frame, i);

@@ -42,7 +42,8 @@ static Result run(const double controls[kGlobals], u32 bpm, u32 period_us, u32 j
     set_controls(controls);
     control_reset(state);
     std::memset(&overlay, 0, sizeof overlay);
-    control(state, input, overlay);  // stopped: takes in the controls
+    opxy::track_control::Overlay edits{overlay};
+    control(state, opxy::track_control::Input{input}, edits);  // stopped: takes in the controls
 
     // ticks96 per microsecond = bpm * 96 / 60e6.
     const double tick_us = 60e6 / (bpm * 96.0);
@@ -56,7 +57,7 @@ static Result run(const double controls[kGlobals], u32 bpm, u32 period_us, u32 j
         std::memset(&overlay, 0, sizeof overlay);
         input.transport.playing = true;
         input.transport.ticks96 = ticks;
-        control(state, input, overlay);
+        control(state, opxy::track_control::Input{input}, edits);
         // The notes due since the last tick, in the order control plays them.
         u32 due = 0;
         const u32 from = first ? ticks : played_to;

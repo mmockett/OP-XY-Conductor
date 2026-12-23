@@ -80,6 +80,18 @@ static void arp_energy() {
 }
 
 static void globals_decode() {
+    const u32 counts[] = {12, 7, 6, 0, 0, 4, 0, 0};
+    for (u32 slot = 0; slot < kGlobals; ++slot) {
+        const u32 count = counts[slot];
+        if (!count) continue;
+        check(global_value(slot, -1) == 0, "negative positions select the first choice");
+        check(global_value(slot, 0x7fffffff) == static_cast<i32>(count - 1), "full scale selects the last choice");
+        for (u32 i = 1; i < count; ++i) {
+            const i32 edge = static_cast<i32>(((32768u * i + count - 1) / count) << 16);
+            check(global_value(slot, edge - 1) == static_cast<i32>(i - 1) &&
+                  global_value(slot, edge) == static_cast<i32>(i), "choice changes at the saved Q15 boundary");
+        }
+    }
     for (u32 c = 0; c < 12; ++c) check(global_value(kKey, choice_word(c, 12)) == static_cast<i32>(c), "key choices decode");
     check(global_value(kDensity, percent_word(100)) == 100 && global_value(kDensity, 0) == 0, "percentages decode");
 }
@@ -160,7 +172,8 @@ static void tick(u32 ticks96, bool playing) {
     std::memset(&overlay, 0, sizeof overlay);
     input.transport.ticks96 = ticks96;
     input.transport.playing = playing;
-    control(state, input, overlay);
+    opxy::track_control::Overlay edits{overlay, {false, true, false}};
+    control(state, opxy::track_control::Input{input}, edits);
     input.page_key = 0;
     input.turn_count = 0;
 }

@@ -3,6 +3,7 @@
 #include "../control.cpp"
 #include "../display.cpp"
 #include <cmath>
+#include <opxy/testing/Doubles.hpp>
 #include <cstdio>
 #include <cstring>
 
@@ -16,10 +17,6 @@ static void check(bool ok, const char* what) {
     }
 }
 
-static i32 words_out[opxy::control::display_words];
-extern "C" u32 sdk_control_copies(u32) { return 1; }
-extern "C" i32 sdk_control_display(u32 i) { return words_out[i]; }
-
 static opxy::control::Input input;
 static opxy::control::Overlay overlay;
 static ControlState control_state;
@@ -31,12 +28,14 @@ static void tick(u32 ticks96) {
     std::memset(&overlay, 0, sizeof overlay);
     input.transport.ticks96 = ticks96;
     input.transport.playing = true;
-    control(control_state, input, overlay);
-    std::memcpy(words_out, overlay.display, sizeof words_out);
+    opxy::track_control::Overlay edits{overlay, {false, true, false}};
+    control(control_state, opxy::track_control::Input{input}, edits);
+    for (u32 i = 0; i < opxy::control::display_words; ++i)
+        opxy::testing::setTrackControlDisplay(i, overlay.display[i]);
     input.page_key = 0;
 }
 
-static void draw() { display(display_state, in, frame); }
+static void draw() { display(display_state, opxy::SynthScreenInput{in, false, {}, {}, {}}, frame); }
 
 static bool shows(const char* s) {
     for (u32 i = 0; i < conductor::Frame::text_count; ++i)
@@ -54,11 +53,19 @@ static void open(u32 page, u32 lane) {
 
 int main() {
     input.track = 11;
+    opxy::testing::setTrackCopies(input.track, 1);
     input.transport.bpm_x10 = 1200;
     control_reset(control_state);
     for (u32 i = 0; i < 4; ++i) in.shown[i] = static_cast<u8>(i);
     in.reduced_motion = 1;
     display_reset(display_state);
+
+    // The song page uses sharps, short bar lengths and rounded percentages.
+    in.slots[kKey] = 0x10000000;
+    in.slots[kDensity] = 0x7fffffff;
+    open(1, 0);
+    check(shows("C#") && shows("1/2") && shows("100"), "M1 keeps its key, harmony and density captions");
+    in.slots[kKey] = in.slots[kDensity] = 0;
 
     // Shift shows the actions on the row being edited, and only there.
     open(2, 4);
@@ -66,11 +73,11 @@ int main() {
     tick(kBarTicks + 6 * kTicks);
     const char* titles[8];
     char values[8][header_capacity];
-    header_captions(in, reinterpret_cast<const u32*>(words_out), titles, values);
+    header_captions(opxy::SynthScreenInput{in, false, {}, {}, {}}, reinterpret_cast<const u32*>(overlay.display), titles, values);
     check(!std::strcmp(titles[0], "reroll") && !std::strcmp(titles[3], "vary") && !std::strcmp(titles[4], "vel"),
           "Shift on the first row shows the actions there, and the second row's controls");
     for (u32 i = 0; i < 4; ++i) in.shown[i] = static_cast<u8>(i + 4);
-    header_captions(in, reinterpret_cast<const u32*>(words_out), titles, values);
+    header_captions(opxy::SynthScreenInput{in, false, {}, {}, {}}, reinterpret_cast<const u32*>(overlay.display), titles, values);
     check(!std::strcmp(titles[0], "lane") && !std::strcmp(titles[4], "reroll") && !std::strcmp(titles[7], "vary"),
           "Shift on the second row shows the actions there, and the first row's controls");
     for (u32 i = 0; i < 4; ++i) in.shown[i] = static_cast<u8>(i);

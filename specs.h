@@ -2,15 +2,16 @@
 // What the control and the display both know: the musical vocabulary and the
 // controls of Conductor's own pages (M2..M4), which the control edits and the
 // display names.
-#include <opxy/types.hpp>
+#include <opxy/core/Types.hpp>
+#include <opxy_generated/conductor/parameters.hpp>
 
 namespace conductor {
 using opxy::i32;
 using opxy::u32;
 using opxy::u16;
 using opxy::u8;
-typedef __INT8_TYPE__ i8;
-typedef __INT16_TYPE__ i16;
+using opxy::i8;
+using opxy::i16;
 
 const u32 kLanes = 8, kSteps = 16, kTicks = 24, kBarTicks = kSteps * kTicks, kPhrase = 4;
 
@@ -22,7 +23,6 @@ enum Page { kConduct, kLane, kDetail, kRoute, kPages };
 static const char* const kPageNames[kPages] = {"conductor", "lanes", "lane", "route"};
 
 static const char* const kNoteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const char* const kFlatNames[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};
 static const u8 kScales[7][7] = {
     {0, 2, 4, 5, 7, 9, 11}, {0, 2, 3, 5, 7, 8, 10}, {0, 2, 3, 5, 7, 9, 10}, {0, 1, 3, 5, 7, 8, 10},
     {0, 2, 4, 6, 7, 9, 11}, {0, 2, 4, 5, 7, 9, 10}, {0, 2, 3, 5, 7, 8, 11}};
@@ -30,11 +30,18 @@ enum Progression { kPop, kMinor, kModal, kDrone, kJazz, kWander };
 static const u8 kHarmonySteps[4] = {8, 16, 32, 64};
 
 // The saved controls on M1, by parameter slot.
-enum Global { kKey, kScale, kProgression, kDensity, kComplexity, kHarmony, kSwing, kEvolve, kGlobals };
-static const u8 kGlobalChoices[kGlobals] = {12, 7, 6, 0, 0, 4, 0, 0};
-static const char* const kGlobalTitles[kGlobals] = {"key", "scale", "prog", "dens", "cmplx", "hrate", "swing", "evolve"};
-static const char* const kScaleNames[7] = {"maj", "min", "dor", "phr", "lyd", "mix", "hmin"};
-static const char* const kProgressionNames[6] = {"pop", "minor", "mode", "drone", "jazz", "walk"};
+enum Global : u32 {
+    kKey = static_cast<u32>(params::Id::Key),
+    kScale = static_cast<u32>(params::Id::Scale),
+    kProgression = static_cast<u32>(params::Id::Prog),
+    kDensity = static_cast<u32>(params::Id::Dens),
+    kComplexity = static_cast<u32>(params::Id::Cmplx),
+    kHarmony = static_cast<u32>(params::Id::Hrate),
+    kSwing = static_cast<u32>(params::Id::Swing),
+    kEvolve = static_cast<u32>(params::Id::Evolve),
+    kGlobals = params::kTable.kMainCount
+};
+// The short bar lengths fit the two-row header.
 static const char* const kHarmonyNames[4] = {"1/2", "1", "2", "4"};
 
 // How a control's value reads.
@@ -47,13 +54,12 @@ struct Spec {
 };
 
 static const char* const kLocks[] = {"kick", "acnt", "free"};
-static const char* const kRoleChoices[] = {"off", "drum", "bass", "chord", "pad", "arp", "lead"};
 static const char* const kOffOn[] = {"off", "on"};
 
 // M2: the selected lane, slot by slot (slot 0 selects the lane).
 enum LaneSlot { kRoleSlot = 1, kDens, kOct, kVel, kVary, kLock, kGate };
 static const Spec kLaneSpecs[8] = {
-    {"lane", 0, 7, 0, kLaneNumber, nullptr},   {"role", 0, 6, 0, kChoice, kRoleChoices},
+    {"lane", 0, 7, 0, kLaneNumber, nullptr},   {"role", 0, 6, 0, kChoice, kRoleNames},
     {"dens", 0, 100, 50, kCentred, nullptr},   {"oct", -2, 2, 0, kSigned, nullptr},
     {"vel", 0, 100, 80, kNumber, nullptr},     {"vary", 0, 100, 50, kNumber, nullptr},
     {"lock", 0, 2, 1, kChoice, kLocks},        {"gate", 5, 100, 60, kNumber, nullptr}};
@@ -120,11 +126,11 @@ inline const Spec& spec(u32 page, u32 slot, u32 role) {
 // A global control's value from its saved Q31 word: an enum's choice, as
 // stock's stepped edits store it, or a percentage.
 inline i32 global_value(u32 slot, i32 word) {
-    const u32 q15 = word < 0 ? 0 : static_cast<u32>(word) >> 16;
-    if (slot < kGlobals && kGlobalChoices[slot]) {
-        const u32 choice = (q15 * kGlobalChoices[slot]) >> 15;
-        return static_cast<i32>(choice < kGlobalChoices[slot] ? choice : kGlobalChoices[slot] - 1u);
-    }
+    const opxy::parameters::NormalizedValue value{word};
+    if (slot < kGlobals && params::kTable[slot].mapping == opxy::parameters::Mapping::Enum)
+        return static_cast<i32>(value.toChoice(params::kTable[slot].count));
+    // Preserve the 15-bit rounding used by the generator and its screen.
+    const u32 q15 = static_cast<u32>(value.toQ31()) >> 16;
     return static_cast<i32>((q15 * 100u + 16384u) >> 15);
 }
 
@@ -140,7 +146,7 @@ inline i32 degree_semitones(i32 key, i32 scale, i32 degree) {
 inline const char* const* note_names(i32 key, i32 scale) {
     u32 pcs = 0;
     for (i32 d = 0; d < 7; ++d) pcs |= 1u << static_cast<u32>(degree_semitones(key, scale, d) % 12);
-    return pcs & (1u << 3 | 1u << 8 | 1u << 10) && !(pcs & 1u << 6) ? kFlatNames : kNoteNames;
+    return pcs & (1u << 3 | 1u << 8 | 1u << 10) && !(pcs & 1u << 6) ? params::kTable[params::Id::Key].choices : kNoteNames;
 }
 
 // "Am7", "F#dim", "Abmaj7": the chord on `degree`, at most 7 characters.
