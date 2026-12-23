@@ -4,15 +4,12 @@
 //   render <page 0..3> <selected lane 0..7> [stopped] [frozen] [shift] [row2]
 #include "control.cpp"
 #include "display.cpp"
+#include <opxy/testing/Doubles.hpp>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
 using namespace conductor;
-
-static i32 words_out[opxy::control::display_words];
-extern "C" u32 sdk_control_copies(u32) { return 1; }
-extern "C" i32 sdk_control_display(u32 i) { return words_out[i]; }
 
 static i32 choice_word(u32 c, u32 n) { return static_cast<i32>(((2 * c + 1) * 32768u / (2 * n)) << 16); }
 static i32 percent_word(u32 p) { return static_cast<i32>((p * 32767u / 100u) << 16); }
@@ -29,8 +26,10 @@ static void tick(u32 ticks96) {
     std::memset(&overlay, 0, sizeof overlay);
     input.transport.ticks96 = ticks96;
     input.transport.playing = playing;
-    control(control_state, input, overlay);
-    std::memcpy(words_out, overlay.display, sizeof words_out);
+    opxy::track_control::Overlay edits{overlay};
+    control(control_state, opxy::track_control::Input{input}, edits);
+    for (u32 i = 0; i < opxy::control::display_words; ++i)
+        opxy::testing::setTrackControlDisplay(i, overlay.display[i]);
     input.page_key = 0;
 }
 
@@ -49,6 +48,7 @@ int main(int argc, char** argv) {
     const i32 globals[kGlobals] = {choice_word(0, 12), choice_word(1, 7), choice_word(0, 6), percent_word(60),
                                    percent_word(50),   choice_word(1, 4), percent_word(10), percent_word(30)};
     input.track = 11;
+    opxy::testing::setTrackCopies(input.track, 1);
     input.transport.bpm_x10 = 1200;
     for (u32 i = 0; i < kGlobals; ++i) input.values[11][i] = globals[i];
     control_reset(control_state);
@@ -71,11 +71,11 @@ int main(int argc, char** argv) {
     in.reduced_motion = 1;
     in.elapsed = 34;
     display_reset(display_state);
-    for (int f = 0; f < 3; ++f) display(display_state, in, frame);
+    for (int f = 0; f < 3; ++f) display(display_state, opxy::SynthScreenInput{in, false, {}, {}, {}}, frame);
 
     for (u32 i = 0; i < conductor::Frame::node_count; ++i) {
         const opxy::draw::Node& n = frame.nodes[i];
-        std::printf("n %u %d %d %d %d %d %u %u\n", i, n.x, n.y, n.scale, n.cos, n.sin, n.shade, n.paint);
+        std::printf("n %u %d %d %d %d %d %u %u\n", i, n.x, n.y, n.scale, n.cos, n.sin, n.shade, static_cast<u32>(n.paint));
     }
     for (u32 i = 0; i < conductor::Frame::text_count; ++i) {
         const opxy::draw::Text& t = frame.texts[i];

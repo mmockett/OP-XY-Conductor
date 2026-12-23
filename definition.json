@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "conductor",
   "name": "Conductor",
   "parameters": [
@@ -10,21 +10,59 @@
       "mapping": {
         "kind": "enum",
         "labels": [
-          "C",
-          "Db",
-          "D",
-          "Eb",
-          "E",
-          "F",
-          "Gb",
-          "G",
-          "Ab",
-          "A",
-          "Bb",
-          "B"
+          {
+            "id": "c",
+            "label": "C"
+          },
+          {
+            "id": "db",
+            "label": "Db"
+          },
+          {
+            "id": "d",
+            "label": "D"
+          },
+          {
+            "id": "eb",
+            "label": "Eb"
+          },
+          {
+            "id": "e",
+            "label": "E"
+          },
+          {
+            "id": "f",
+            "label": "F"
+          },
+          {
+            "id": "gb",
+            "label": "Gb"
+          },
+          {
+            "id": "g",
+            "label": "G"
+          },
+          {
+            "id": "ab",
+            "label": "Ab"
+          },
+          {
+            "id": "a",
+            "label": "A"
+          },
+          {
+            "id": "bb",
+            "label": "Bb"
+          },
+          {
+            "id": "b",
+            "label": "B"
+          }
         ]
       },
-      "display": "enum"
+      "slot": 0,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "scale",
@@ -33,16 +71,39 @@
       "mapping": {
         "kind": "enum",
         "labels": [
-          "maj",
-          "min",
-          "dor",
-          "phr",
-          "lyd",
-          "mix",
-          "hmin"
+          {
+            "id": "maj",
+            "label": "maj"
+          },
+          {
+            "id": "min",
+            "label": "min"
+          },
+          {
+            "id": "dor",
+            "label": "dor"
+          },
+          {
+            "id": "phr",
+            "label": "phr"
+          },
+          {
+            "id": "lyd",
+            "label": "lyd"
+          },
+          {
+            "id": "mix",
+            "label": "mix"
+          },
+          {
+            "id": "hmin",
+            "label": "hmin"
+          }
         ]
       },
-      "display": "enum"
+      "slot": 1,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "prog",
@@ -51,15 +112,35 @@
       "mapping": {
         "kind": "enum",
         "labels": [
-          "pop",
-          "minor",
-          "mode",
-          "drone",
-          "jazz",
-          "walk"
+          {
+            "id": "pop",
+            "label": "pop"
+          },
+          {
+            "id": "minor",
+            "label": "minor"
+          },
+          {
+            "id": "mode",
+            "label": "mode"
+          },
+          {
+            "id": "drone",
+            "label": "drone"
+          },
+          {
+            "id": "jazz",
+            "label": "jazz"
+          },
+          {
+            "id": "walk",
+            "label": "walk"
+          }
         ]
       },
-      "display": "enum"
+      "slot": 2,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "dens",
@@ -70,7 +151,9 @@
         "minimum": 0,
         "maximum": 1
       },
-      "display": "percent"
+      "slot": 3,
+      "unit": "none",
+      "caption": "stock00to99"
     },
     {
       "id": "cmplx",
@@ -82,7 +165,9 @@
         "minimum": 0,
         "maximum": 1
       },
-      "display": "percent"
+      "slot": 4,
+      "unit": "none",
+      "caption": "stock00to99"
     },
     {
       "id": "hrate",
@@ -92,13 +177,27 @@
       "mapping": {
         "kind": "enum",
         "labels": [
-          "0.5 bar",
-          "1 bar",
-          "2 bars",
-          "4 bars"
+          {
+            "id": "choice0",
+            "label": "0.5 bar"
+          },
+          {
+            "id": "choice1",
+            "label": "1 bar"
+          },
+          {
+            "id": "choice2",
+            "label": "2 bars"
+          },
+          {
+            "id": "choice3",
+            "label": "4 bars"
+          }
         ]
       },
-      "display": "enum"
+      "slot": 5,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "swing",
@@ -110,7 +209,9 @@
         "minimum": 0,
         "maximum": 1
       },
-      "display": "percent"
+      "slot": 6,
+      "unit": "none",
+      "caption": "stock00to99"
     },
     {
       "id": "evolve",
@@ -122,7 +223,9 @@
         "minimum": 0,
         "maximum": 1
       },
-      "display": "percent"
+      "slot": 7,
+      "unit": "none",
+      "caption": "stock00to99"
     }
   ],
   "presets": {
@@ -187,10 +290,91 @@
       "stateAlignment": 4,
       "unique": true,
       "aux": [
-        12
+        "externalCv"
       ],
-      "savedBytes": 572
+      "savedBytes": 572,
+      "writes": [
+        "play"
+      ]
     }
   },
-  "press": "page"
+  "press": "page",
+  "savedOrder": {
+    "parameters": [
+      [
+        "key",
+        false,
+        [
+          "c",
+          "db",
+          "d",
+          "eb",
+          "e",
+          "f",
+          "gb",
+          "g",
+          "ab",
+          "a",
+          "bb",
+          "b"
+        ]
+      ],
+      [
+        "scale",
+        false,
+        [
+          "maj",
+          "min",
+          "dor",
+          "phr",
+          "lyd",
+          "mix",
+          "hmin"
+        ]
+      ],
+      [
+        "prog",
+        false,
+        [
+          "pop",
+          "minor",
+          "mode",
+          "drone",
+          "jazz",
+          "walk"
+        ]
+      ],
+      [
+        "dens",
+        false,
+        []
+      ],
+      [
+        "cmplx",
+        false,
+        []
+      ],
+      [
+        "hrate",
+        false,
+        [
+          "choice0",
+          "choice1",
+          "choice2",
+          "choice3"
+        ]
+      ],
+      [
+        "swing",
+        false,
+        []
+      ],
+      [
+        "evolve",
+        false,
+        []
+      ]
+    ],
+    "shift": []
+  }
 }

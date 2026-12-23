@@ -1,4 +1,4 @@
-#include <opxy/track_control.hpp>
+#include <opxy/track_control/TrackControl.hpp>
 #include "generator.h"
 #include "words.h"
 
@@ -134,18 +134,20 @@ inline void ensure(ControlState& state, i32 bar) {
     state.dirty = 0;
 }
 
-inline void play(ControlState& state, const Event& e, u32 tick_us, bool muted, opxy::control::Overlay& overlay) {
+inline void play(ControlState& state, const Event& e, u32 tick_us, bool muted, opxy::track_control::Overlay& overlay) {
     const Lane& lane = state.song.lanes[e.lane];
     if (lane.route[kMute] || muted) return;
     const u32 us = e.length * tick_us;
-    opxy::control::play(overlay, static_cast<u32>(lane.route[kTargetSlot]), e.pitch, e.velocity,
-                        us < opxy::control::longest_note_us ? us : opxy::control::longest_note_us);
+    const auto target = opxy::hardware::InstrumentTrack::fromNumber(static_cast<u32>(lane.route[kTargetSlot]) + 1);
+    if (!target) return;
+    overlay.play(target.value(), e.pitch, e.velocity,
+                 us < opxy::control::longest_note_us ? us : opxy::control::longest_note_us);
     state.flash_us[e.lane] = kFlashUs;
 }
 
 // Plays every note whose tick has come since the last call; while track 12 is
 // muted the song moves on silently, as the SDK would drop its notes.
-inline void advance(ControlState& state, const opxy::Transport& transport, bool muted, opxy::control::Overlay& overlay) {
+inline void advance(ControlState& state, const opxy::Transport& transport, bool muted, opxy::track_control::Overlay& overlay) {
     const u32 now = transport.ticks96;
     if (!transport.playing) {
         state.playing = 0;
@@ -167,12 +169,14 @@ inline void advance(ControlState& state, const opxy::Transport& transport, bool 
     }
 }
 
-inline void control(ControlState& state, const opxy::control::Input& input, opxy::control::Overlay& overlay) {
+inline void control(ControlState& state, const opxy::track_control::Input& input, opxy::track_control::Overlay& overlay) {
     if (state.dirty) state.phrase_stale = 1;
     Globals globals;
     bool changed = false;
     for (u32 i = 0; i < kGlobals; ++i) {
-        globals.v[i] = global_value(i, input.values[input.track][i]);
+        const auto slot = opxy::hardware::TrackWord::fromIndex(i);
+        if (!slot) return;
+        globals.v[i] = global_value(i, input.value(input.track(), slot.value()));
         changed = changed || globals.v[i] != state.globals.v[i];
     }
     if (changed) {
@@ -180,15 +184,16 @@ inline void control(ControlState& state, const opxy::control::Input& input, opxy
         state.dirty = 1;
         state.phrase_stale = 1;
     }
-    if (input.page_key >= 1 && input.page_key <= kPages) state.page = static_cast<u8>(input.page_key - 1);
-    for (u32 i = 0; i < input.turn_count; ++i) turn(state, input.turns[i].slot, input.turns[i].direction, input.shift != 0);
+    if (input.pageKey() >= 1 && input.pageKey() <= kPages) state.page = static_cast<u8>(input.pageKey() - 1);
+    for (const auto& event : input.turns()) turn(state, event.slot, event.direction, input.isShiftHeld());
+    const u32 elapsed = input.elapsedMicroseconds();
     for (u32 l = 0; l < kLanes; ++l)
-        state.flash_us[l] = state.flash_us[l] > input.elapsed_us ? state.flash_us[l] - input.elapsed_us : 0;
+        state.flash_us[l] = state.flash_us[l] > elapsed ? state.flash_us[l] - elapsed : 0;
 
-    advance(state, input.transport, input.muted != 0, overlay);
+    advance(state, input.transport(), input.isMuted(), overlay);
     // Stopped, the song waits at its start whatever the transport's ticks
     // read, so nothing moves or evolves until play.
-    const Position at = {input.transport.playing ? input.transport.ticks96 : 0u, input.transport.playing != 0};
+    const Position at = {input.transport().playing ? input.transport().ticks96 : 0u, input.transport().playing != 0};
     const i32 bar = static_cast<i32>(at.tick / kBarTicks);
     // M1 draws the whole phrase: four bars' generation, borrowing `current`,
     // once a phrase or after a change.
@@ -200,11 +205,11 @@ inline void control(ControlState& state, const opxy::control::Input& input, opxy
         state.generated = 0;
     }
     ensure(state, bar);
-    overlay.own_turns = state.page != kConduct || input.shift;
+    overlay.captureTurns(state.page != kConduct || input.isShiftHeld());
 
     Words w;
-    words(state.song, state.page, state.lane, state.current, state.bar, at, input.shift != 0, state.flash_us,
+    words(state.song, state.page, state.lane, state.current, state.bar, at, input.isShiftHeld(), state.flash_us,
           state.globals, state.phrase, w);
-    for (u32 i = 0; i < kWords; ++i) overlay.display[i] = static_cast<i32>(w.v[i]);
+    for (u32 i = 0; i < kWords; ++i) overlay.display()[i] = static_cast<i32>(w.v[i]);
 }
 }
